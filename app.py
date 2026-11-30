@@ -417,7 +417,7 @@ def wx_open_meteo(lat, lng):
 
 def wx_met_no(lat, lng):
     """Backup source: MET Norway (free, worldwide). Converted to the same shape as Open-Meteo."""
-    w = fetch_json("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f" % (lat, lng), timeout=6, tries=1)
+    w = fetch_json("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f" % (lat, lng))
     series = w["properties"]["timeseries"]
     off = 5.5 if 68 <= lng <= 98 else round(lng / 15.0)          # local time offset (hours) for grouping into days
     first = series[0]["data"]["instant"]["details"]
@@ -438,20 +438,6 @@ def wx_met_no(lat, lng):
                  precipitation_sum=[round(days[k]["rain"], 1) for k in keys], precipitation_probability_max=[None] * len(keys))
     return dict(current=cur, daily=daily)
 
-def wx_wttr(lat, lng):
-    """Third backup: wttr.in (free, 3-day forecast). Converted to the same shape."""
-    w = fetch_json("https://wttr.in/%.4f,%.4f?format=j1" % (lat, lng), timeout=6, tries=1)
-    c = w["current_condition"][0]
-    cur = dict(temperature_2m=float(c["temp_C"]), relative_humidity_2m=float(c["humidity"]), wind_speed_10m=float(c["windspeedKmph"]))
-    days = w["weather"]
-    daily = dict(time=[d["date"] for d in days], temperature_2m_max=[float(d["maxtempC"]) for d in days],
-                 temperature_2m_min=[float(d["mintempC"]) for d in days],
-                 precipitation_sum=[round(sum(float(h.get("precipMM") or 0) for h in d.get("hourly", [])), 1) for d in days],
-                 precipitation_probability_max=[max([int(h.get("chanceofrain") or 0) for h in d.get("hourly", [])] or [0]) for d in days])
-    return dict(current=cur, daily=daily)
-
-WX_SOURCES = (("Open-Meteo", wx_open_meteo), ("MET Norway", wx_met_no), ("wttr.in", wx_wttr))
-
 def wx_summary(out):
     rain = round(sum(x or 0 for x in out["daily"]["precipitation_sum"]), 1)
     out["rain_total"] = rain
@@ -470,31 +456,17 @@ def weather_api():
         return jsonify(error="bad location"), 400
     wk = (round(lat, 1), round(lng, 1)); hit = WX_CACHE.get(wk)
     if hit and time.time() - hit[0] < 600: return jsonify(hit[1])
-    for name, fn in WX_SOURCES:                  # next source only if the one before it fails
+    for name, fn in (("Open-Meteo", wx_open_meteo), ("MET Norway", wx_met_no)):    # second source only if the first fails
         try:
             out = wx_summary(fn(lat, lng)); out["source"] = name
             if len(WX_CACHE) > 500: WX_CACHE.pop(next(iter(WX_CACHE)))
             WX_CACHE[wk] = (time.time(), out)
             return jsonify(out)
-        except Exception as e:
-            print("weather source %s failed: %s %s" % (name, type(e).__name__, str(e)[:150]), flush=True)    # shows in Render logs
+        except Exception:
             continue
-    if hit:     # all services are down: show the last good forecast instead of an error
+    if hit:     # both services are down: show the last good forecast instead of an error
         return jsonify(dict(hit[1], stale=True, saved=int(hit[0])))
     return jsonify(error="weather unavailable"), 502
-
-@app.route("/api/weather-check")
-@login_required
-def weather_check():
-    """Open this while logged in to see which weather service works from your server, and why one fails."""
-    res = {}
-    for name, fn in WX_SOURCES:
-        t = time.time()
-        try:
-            fn(12.97, 77.59); res[name] = dict(ok=True, seconds=round(time.time() - t, 1))
-        except Exception as e:
-            res[name] = dict(ok=False, seconds=round(time.time() - t, 1), error=(type(e).__name__ + " " + str(getattr(e, "code", "")) + " " + str(e))[:160])
-    return jsonify(res)
 
 # ---------- place name for a clicked point (like the address line in Google Maps) ----------
 PLACE_CACHE = {}; GEO_LOCK = threading.Lock(); GEO_LAST = [0.0]

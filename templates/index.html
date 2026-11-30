@@ -53,7 +53,7 @@ ul{padding-left:18px;margin:6px 0}.pill{display:inline-block;background:var(--bg
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
-const $=s=>document.querySelector(s);let pos=null,marker=null,data=null,lastPlace=null,placeSeq=0,wxSeq=0,WX_WHY=[];
+const $=s=>document.querySelector(s);let pos=null,marker=null,data=null,lastPlace=null,placeSeq=0,wxSeq=0;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.p+'-p').classList.add('on');if(b.dataset.p==='hist')loadHist();if(b.dataset.p==='map')setTimeout(()=>map.invalidateSize(),50)});
 
 /* ---- place name of the clicked point, like the address line in Google Maps ---- */
@@ -76,7 +76,7 @@ async function loadWx(retry){const m=$('#wmini');m.style.display='block';m.textC
 let w=null;try{w=await getWx()}catch(e){}
 if(my!==wxSeq)return;if(w&&w.redirect)return;
 if(!w){if(!retry){setTimeout(()=>{if(pos&&my===wxSeq)_lw(true)},3500);return}
-const msg='<div class="meta">Weather could not be loaded just now.</div><button type="button" class="mini" onclick="loadWx(true)">Try again</button><div class="meta" style="margin-top:8px">Details: '+esc(WX_WHY.join(', ')||'none')+' · <a href="/api/weather-check" target="_blank" rel="noopener" style="color:var(--wheat)">Check weather services</a></div>';m.innerHTML=msg;$('#wbox').innerHTML=msg;return}
+const msg='<div class="meta">Weather could not be loaded just now.</div><button type="button" class="mini" onclick="loadWx(true)">Try again</button>';m.innerHTML=msg;$('#wbox').innerHTML=msg;return}
 const c=w.current||{},d=w.daily,f=v=>v==null?'-':v;
 const old=w.stale?'<div class="meta">Showing the last saved forecast. It may be a little old.</div>':'';
 m.innerHTML=`<b>${f(c.temperature_2m)}°C</b> now, humidity ${f(c.relative_humidity_2m)}%<div class="meta">Rain next 7 days: ${w.rain_total} mm</div>${old}`;
@@ -158,11 +158,11 @@ const NK2=["Finding place name...", "Open in Google Maps", "Place name not avail
 NK2.forEach(k=>KEYS.push(k));Object.keys(ND2).forEach(l=>ND2[l].forEach(v=>D[l].push(v)));
 
 async function getWx(){
-const key='wx:'+pos.lat.toFixed(1)+','+pos.lng.toFixed(1);let w=null;WX_WHY=[];
-try{const r=await fetch('/api/weather?lat='+pos.lat+'&lng='+pos.lng);if(r.status===401){location='/login';return{redirect:1}}if(r.ok){const j=await r.json();if(!j.error)w=j}else WX_WHY.push('server '+r.status)}catch(e){WX_WHY.push('server '+e.name)}
+const key='wx:'+pos.lat.toFixed(1)+','+pos.lng.toFixed(1);let w=null;
+try{const r=await fetch('/api/weather?lat='+pos.lat+'&lng='+pos.lng);if(r.status===401){location='/login';return{redirect:1}}if(r.ok){const j=await r.json();if(!j.error)w=j}}catch(e){}
 if(!w){try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+pos.lat+'&longitude='+pos.lng+'&current=temperature_2m,relative_humidity_2m,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&timezone=auto&forecast_days=7');
 if(r.ok){const j=await r.json();const rain=+j.daily.precipitation_sum.reduce((a,b)=>a+(b||0),0).toFixed(1);
-w={current:j.current,daily:j.daily,rain_total:rain,tip:rain>30?'Good rain expected this week: delay irrigation and watch for waterlogging.':rain<5?'Dry week ahead: plan irrigation before sowing.':'Light rain expected: keep irrigation moderate.'}}else WX_WHY.push('browser '+r.status)}catch(e){WX_WHY.push('browser '+e.name)}}
+w={current:j.current,daily:j.daily,rain_total:rain,tip:rain>30?'Good rain expected this week: delay irrigation and watch for waterlogging.':rain<5?'Dry week ahead: plan irrigation before sowing.':'Light rain expected: keep irrigation moderate.'}}}catch(e){}}
 if(w&&!w.stale){try{localStorage.setItem(key,JSON.stringify({t:Date.now(),w}))}catch(e){}return w}
 if(w)return w;
 try{const sv=JSON.parse(localStorage.getItem(key));if(sv&&sv.w&&sv.w.daily){sv.w.stale=true;return sv.w}}catch(e){}
