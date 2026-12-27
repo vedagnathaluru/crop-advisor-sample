@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ u.username }} · Crop Advisor Admin</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;background:#10150f;color:#e8eddc;margin:0;padding:24px}
+.wrap{max-width:1050px;margin:auto}a{color:#e3b448}
+table{width:100%;border-collapse:collapse;background:#182018;border:1px solid #2a3628;border-radius:10px;margin-top:12px}
+td,th{padding:9px;border-bottom:1px solid #2a3628;text-align:left}th{color:#97a38b;font-size:13px}
+h1{font:700 24px Georgia,serif;margin:0 0 4px}h2{font:700 18px Georgia,serif;margin:24px 0 4px}
+.muted{color:#97a38b;font-size:13px}.ok{color:#7fc27a;font-weight:600}.bad{color:#d0694a;font-weight:600}
+button{border:1px solid #2a3628;background:#10150f;color:#e8eddc;border-radius:7px;padding:6px 11px;cursor:pointer;font:inherit;font-size:13px}
+button.warn{color:#f0b4a2;border-color:#7a3a28}button.go{color:#0d1a0c;background:#7fc27a;border-color:#7fc27a;font-weight:600}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+</style></head><body><div class="wrap">
+<p><a href="/admin">← All accounts</a> · <a href="/">Crop Advisor</a></p>
+<h1>{{ u.username }}{% if u.is_demo %} <span class="muted">(demo)</span>{% endif %}</h1>
+<div class="muted">Role: {{ u.role }} · Status:
+<span class="{{ 'bad' if u.blocked else 'ok' }}">{{ 'Blocked' if u.blocked else 'Active' }}</span>
+· Created {{ u.created }} · Last seen {{ u.last_seen or '-' }}</div>
+
+{% if not is_self or u.role != 'admin' %}
+<div class="bar">
+{% if u.role != 'admin' %}
+<form method="post" action="/admin/user/{{ u.id }}/{{ 'activate' if u.blocked else 'block' }}">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="/admin/user/{{ u.id }}">
+<button class="{{ 'go' if u.blocked else '' }}">{{ 'Activate account' if u.blocked else 'Block account' }}</button></form>
+<form method="post" action="/admin/user/{{ u.id }}/delete" onsubmit="return confirm('Delete this account and all its history? This cannot be undone.')">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<label class="muted"><input type="checkbox" name="sure" required> confirm deletion</label>
+<button class="warn">Delete account</button></form>
+{% endif %}
+</div>
+{% endif %}
+
+<h2>Previous crops recorded</h2>
+{% if prev %}<div>{% for name, n in prev %}<span style="display:inline-block;background:#182018;border:1px solid #2a3628;border-radius:8px;padding:6px 12px;margin:4px 6px 4px 0">{{ name }} <span class="muted">({{ n }})</span></span>{% endfor %}</div>
+{% else %}<div class="muted">No previous crop recorded.</div>{% endif %}
+
+<h2>Soil tests saved by this account</h2>
+<table><thead><tr><th>Date</th><th>N</th><th>P</th><th>K</th><th>pH</th><th>Organic carbon</th><th>Source</th></tr></thead><tbody>
+{% for t in tests %}<tr><td>{{ t.taken_on or t.created }}</td><td>{{ t.N }}</td><td>{{ t.P }}</td><td>{{ t.K }}</td><td>{{ t.ph or '-' }}</td><td>{{ t.oc or '-' }}</td><td class="muted">{{ t.source or '-' }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No soil test saved.</td></tr>{% endfor %}
+</tbody></table>
+
+<h2>Recommendation history</h2>
+<table><thead><tr><th>Date</th><th>District</th><th>State</th><th>Previous crop</th><th>Best crop</th><th>Score</th><th>Soil / water</th><th>Hectares</th><th>PDF</th></tr></thead><tbody>
+{% for h in hist %}<tr><td class="muted">{{ h.created }}</td><td>{{ h.district or '-' }}</td><td>{{ h.state or '-' }}</td>
+<td>{{ h.previous_crop or '-' }}</td><td>{{ h.best }}</td><td>{{ h.score }}</td><td>{{ h.soil }} / {{ h.water }}</td>
+<td>{{ h.farm_size_ha or '-' }}</td><td><a href="/api/history/{{ h.id }}/pdf">PDF</a></td></tr>
+{% else %}<tr><td colspan="9" class="muted">No recommendations yet.</td></tr>{% endfor %}
+</tbody></table>
+</div></body></html>
